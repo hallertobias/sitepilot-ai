@@ -2,11 +2,11 @@ import os
 import logging
 import httpx
 
-from typing import Literal
 from fastapi import FastAPI, HTTPException
 from google.genai import errors
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
+from analyzer import normalize_url
 from audit import run_audit
 from agent import generate_report, WebsiteReport
 
@@ -17,11 +17,12 @@ app = FastAPI(
 
 
 class AuditRequest(BaseModel):
-    url: Literal[
-        "https://example.com",
-        "https://www.python.org/",
-        "https://www.wikipedia.org/"
-    ]
+    url: str
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str) -> str:
+        return normalize_url(value)
 
 
 @app.get("/health")
@@ -33,6 +34,18 @@ def health_check():
 async def analyze(request: AuditRequest):
     try:
         return await run_audit(request.url)
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc)
+        )
+
+    except (OSError, TimeoutError):
+        raise HTTPException(
+            status_code=502,
+            detail="Website konnte nicht erreicht werden"
+        )
 
     except httpx.TimeoutException:
         raise HTTPException(

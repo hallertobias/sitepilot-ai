@@ -1,11 +1,91 @@
-from bs4 import BeautifulSoup
+import asyncio
+import ipaddress
+import socket
 import httpx
 
-async def fetch_website(url: str) -> str:
-    async with httpx.AsyncClient(timeout=10) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-        return response.text
+from bs4 import BeautifulSoup
+from urllib.parse import urljoin, urlsplit
+
+
+def normalize_url(value: str) -> str:
+    value = value.strip()
+
+    if not value or len(value) > 2048:
+        raise ValueError("Invalid URL")
+
+    if "://" not in value:
+        value = "https://" + value
+
+    parsed = urlsplit(value)
+
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("Only HTTP and HTTPS are allowed")
+
+    if not parsed.hostname or parsed.username is not None or parsed.password is not None:
+        raise ValueError("Invalid hostname")
+
+    if parsed.port not in (None, 80, 443):
+        raise ValueError("Invalid port")
+
+    if "\\" in value or any(c.isspace() for c in value):
+        raise ValueError("Invalid URL")
+
+    return str(httpx.URL(value).copy_with(fragment=None))
+
+
+async def public_request(url: str, method: str = "GET"):
+    url = normalize_url(url)
+
+    for _ in range(6):
+        target = httpx.URL(url)
+        host = target.raw_host.decode("ascii")
+        port = target.port or (443 if target.scheme == "https" else 80)
+
+        addresses = await asyncio.wait_for(
+            asyncio.get_running_loop().getaddrinfo(
+                host, port, type=socket.SOCK_STREAM
+            ),
+            timeout=5
+        )
+
+        ips = [ipaddress.ip_address(a[4][0]) for a in addresses]
+
+        if not ips or any(
+            not ip.is_global or ip.is_multicast for ip in ips
+        ):
+            raise ValueError("Only public websites are allowed")
+
+        ip = next((ip for ip in ips if ip.version == 4), ips[0])
+        destination = target.copy_with(host=str(ip))
+
+        async with httpx.AsyncClient(
+            timeout=10,
+            trust_env=False
+        ) as client:
+            response = await client.request(
+                method,
+                destination,
+                headers={"Host": target.netloc.decode("ascii")},
+                extensions={"sni_hostname": host}
+            )
+
+        if response.has_redirect_location:
+            url = normalize_url(urljoin(url, response.headers["location"]))
+            continue
+
+        return response, url
+
+    raise ValueError("Too many redirects")
+
+
+async def fetch_website(url: str) -> tuple[str, str]:
+    response, final_url = await public_request(url)
+    response.raise_for_status()
+
+    if "text/html" not in response.headers.get("content-type", ""):
+        raise ValueError("URL does not point to an HTML website")
+
+    return response.text, final_url
 
 def analyze_html(html: str) -> dict:
     soup = BeautifulSoup(html, "html.parser")

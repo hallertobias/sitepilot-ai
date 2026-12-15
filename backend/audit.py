@@ -6,7 +6,7 @@ from pagespeed import get_pagespeed
 
 
 async def run_audit(url: str) -> dict:
-    html = await fetch_website(url)
+    html, url = await fetch_website(url)
 
     data = analyze_html(html)
     issues = evaluate_website(data)

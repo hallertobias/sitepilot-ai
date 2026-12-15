@@ -4,6 +4,7 @@ import httpx
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlparse
 
+from analyzer import public_request
 
 def extract_links(html: str, base_url: str) -> list[str]:
     soup = BeautifulSoup(html, "html.parser")
@@ -21,30 +22,31 @@ def extract_links(html: str, base_url: str) -> list[str]:
 
     return sorted(links)[:10]
 
-async def check_link(client: httpx.AsyncClient, url: str) -> dict:
+async def check_link(url: str) -> dict:
     try:
-        response = await client.head(url)
+        response, _ = await public_request(url, "HEAD")
 
         if response.status_code == 405:
-            response = await client.get(url)
+            response, _ = await public_request(url)
 
         return {
             "url": url,
             "status": response.status_code
         }
 
-    except httpx.RequestError:
+    except (httpx.HTTPError, ValueError, OSError, TimeoutError):
         return {
             "url": url,
             "status": None
         }
 
+
 async def check_links(html: str, base_url: str) -> list[dict]:
     links = extract_links(html, base_url)
 
-    async with httpx.AsyncClient(timeout=5) as client:
-        tasks = [check_link(client, url) for url in links]
-        results = await asyncio.gather(*tasks)
+    results = await asyncio.gather(
+        *(check_link(url) for url in links)
+    )
 
     return [
         result for result in results
