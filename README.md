@@ -2,7 +2,21 @@
 
 SitePilot AI helps digital agencies turn a public web page into a prioritized list of fixes. A Vue dashboard shows the technical evidence. An optional Gemini report explains the impact of each issue and suggests what to change.
 
-**Local prototype** · German interface and reports · [Architecture](docs/architecture.md) · [Roadmap](#roadmap) · [Run locally](#run-locally)
+**Local prototype** · German interface and reports · [Sample PDF](docs/example/sitepilot-audit.pdf) · [Architecture](docs/architecture.md) · [Roadmap](#roadmap) · [Run locally](#run-locally)
+
+## Example audit
+
+The mobile audit of `immersio-360.at` scored 86 for performance. The largest visible content element took 4.1 seconds to render, and the HTML check found no H1 heading.
+
+![SitePilot dashboard showing mobile Lighthouse scores of 86 for performance, 96 for accessibility, 100 for best practices and 92 for SEO](docs/example/dashboard.png)
+
+### From findings to recommendations
+
+Gemini ranked loading time as the highest priority and suggested adding a descriptive H1. The report uses a second Lighthouse run, which scored 84 for performance and measured a 4.2-second Largest Contentful Paint.
+
+![German Gemini report with prioritized recommendations for loading speed and the missing H1 heading](docs/example/recommendations.png)
+
+[View the complete two-page audit (PDF, German)](docs/example/sitepilot-audit.pdf)
 
 ## What an audit covers
 
