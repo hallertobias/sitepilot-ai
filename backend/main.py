@@ -1,8 +1,12 @@
+import asyncio
 import os
+from collections import deque
+from time import monotonic
 import logging
 import httpx
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from google.genai import errors
 from pydantic import BaseModel, field_validator
 
@@ -14,6 +18,19 @@ app = FastAPI(
     title="SitePilot AI",
     version="1.0.0"
 )
+
+
+origin = os.getenv("FRONTEND_ORIGIN", "").strip().rstrip("/")
+if origin:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[origin],
+        allow_methods=["POST"],
+        allow_headers=["Content-Type"],
+    )
+
+audit_slots = asyncio.Semaphore(2)
+recent_audits = deque()
 
 
 class AuditRequest(BaseModel):
@@ -32,8 +49,16 @@ def health_check():
 
 @app.post("/analyze")
 async def analyze(request: AuditRequest):
+    now = monotonic()
+    while recent_audits and recent_audits[0] <= now - 60:
+        recent_audits.popleft()
+    if audit_slots.locked() or len(recent_audits) >= 6:
+        raise HTTPException(status_code=429, detail="Audit limit reached")
+    recent_audits.append(now)
     try:
-        return await run_audit(request.url)
+        async with audit_slots, asyncio.timeout(135):
+            audit = await run_audit(request.url)
+        return {**audit, "report_available": bool(os.getenv("GEMINI_API_KEY"))}
 
     except ValueError as exc:
         raise HTTPException(

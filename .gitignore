@@ -9,8 +9,17 @@ dist/
 
 # Environment
 .env
-.env.local
+.env.*
+!.env.example
+*.pem
+*.key
 
 # IDE
 .idea/
 .vscode/
+.DS_Store
+.wrangler/
+.pytest_cache/
+
+# Codex
+/AGENTS.md

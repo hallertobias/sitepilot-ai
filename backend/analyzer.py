@@ -6,6 +6,8 @@ import httpx
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlsplit
 
+MAX_HTML_BYTES = 2 * 1024 * 1024
+
 
 def normalize_url(value: str) -> str:
     value = value.strip()
@@ -62,18 +64,28 @@ async def public_request(url: str, method: str = "GET"):
             timeout=10,
             trust_env=False
         ) as client:
-            response = await client.request(
+            async with client.stream(
                 method,
                 destination,
-                headers={"Host": target.netloc.decode("ascii")},
+                headers={"Host": target.netloc.decode("ascii"), "Accept-Encoding": "identity"},
                 extensions={"sni_hostname": host}
-            )
-
-        if response.has_redirect_location:
-            url = normalize_url(urljoin(url, response.headers["location"]))
-            continue
-
-        return response, url
+            ) as response:
+                if response.has_redirect_location:
+                    url = normalize_url(urljoin(url, response.headers["location"]))
+                    continue
+                if method == "HEAD" or not response.is_success:
+                    return response, url
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    raise ValueError("Unsupported content encoding")
+                body = bytearray()
+                async for chunk in response.aiter_raw():
+                    if len(body) + len(chunk) > MAX_HTML_BYTES:
+                        raise ValueError("Website exceeds the 2 MiB download limit")
+                    body.extend(chunk)
+                return httpx.Response(
+                    response.status_code, headers=response.headers,
+                    content=bytes(body), request=response.request
+                ), url
 
     raise ValueError("Too many redirects")
 

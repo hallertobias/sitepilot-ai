@@ -108,7 +108,7 @@ function printReport() {
     <section v-if="!audit && !busy" class="intro">
       <ScanLine :size="48" color="#5c4cce"/>
       <h2>Analysiere eine öffentliche Website</h2>
-      <p>Gib eine Website ein und erhalte eine technische Analyse mit KI gestützten Verbesserungsvorschlägen.</p>
+      <p>Prüfe Ladezeiten, Seitenstruktur, Barrierefreiheit und interne Links.</p>
     </section>
     <template v-if="audit">
       <div class="flex justify-between items-center mt-8 mb-4">
@@ -137,7 +137,7 @@ function printReport() {
           <div class="row">Bilder ohne Alt Attribut <b>{{ audit.data.images_without_alt }} von {{ audit.data.image_count }}</b></div>
         </section>
       </div>
-      <section class="ai">
+      <section v-if="audit.report_available" class="ai">
         <h2 class="flex gap-2 items-center"><Sparkles :size="20"/> Empfehlungen von Gemini</h2>
         <template v-if="report">
           <p class="my-3">{{ report.summary }}</p>
